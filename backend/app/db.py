@@ -2,7 +2,9 @@
 
 import asyncio
 
+import asyncpg
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -11,6 +13,9 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.config import Settings
+
+# asyncpg errors raised while connecting are not always wrapped by SQLAlchemy.
+DATABASE_ERRORS = (SQLAlchemyError, OSError, asyncpg.PostgresError, asyncpg.InterfaceError)
 
 
 def create_engine(settings: Settings) -> AsyncEngine:

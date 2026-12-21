@@ -1,14 +1,16 @@
 name: ai-customer-support
 
+x-environment: &environment
+  APP_ENV: ${APP_ENV:-local}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  DB_CONNECT_TIMEOUT_SECONDS: ${DB_CONNECT_TIMEOUT_SECONDS:-3}
+  TOOL_TIMEOUT_SECONDS: ${TOOL_TIMEOUT_SECONDS:-5}
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?set in .env}:${POSTGRES_PASSWORD:?set in .env}@db:5432/${POSTGRES_DB:?set in .env}
+
 x-backend: &backend
   build: ./backend
   image: ai-customer-support-backend
-  environment:
-    APP_ENV: ${APP_ENV:-local}
-    LOG_LEVEL: ${LOG_LEVEL:-INFO}
-    DB_CONNECT_TIMEOUT_SECONDS: ${DB_CONNECT_TIMEOUT_SECONDS:-3}
-    TOOL_TIMEOUT_SECONDS: ${TOOL_TIMEOUT_SECONDS:-5}
-    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?set in .env}:${POSTGRES_PASSWORD:?set in .env}@db:5432/${POSTGRES_DB:?set in .env}
+  environment: *environment
 
 services:
   db:
@@ -37,6 +39,14 @@ services:
 
   api:
     <<: *backend
+    # Only the API gets the Claude key and the demo sign-in switch.
+    environment:
+      <<: *environment
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
+      ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}
+      CHAT_MESSAGES_PER_HOUR: ${CHAT_MESSAGES_PER_HOUR:-30}
+      DEMO_AUTH_ENABLED: ${DEMO_AUTH_ENABLED:-false}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

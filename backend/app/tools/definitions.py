@@ -22,6 +22,9 @@ from app.services.orders import get_order_status
 from app.services.policies import search_support_policy
 from app.services.tickets import get_ticket_status
 
+# Change this whenever a tool's name, description, or schema changes.
+TOOL_SCHEMA_VERSION = "1"
+
 # Strict tool schemas do not support these. The input models still enforce them.
 UNSUPPORTED_KEYWORDS = {"minLength", "maxLength"}
 

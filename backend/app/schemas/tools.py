@@ -12,7 +12,7 @@ def _clean_reference(value: object) -> object:
     return value.strip().upper() if isinstance(value, str) else value
 
 
-def _clean_text(value: object) -> object:
+def clean_text(value: object) -> object:
     # PostgreSQL text cannot hold null characters.
     return value.replace("\x00", " ").strip() if isinstance(value, str) else value
 
@@ -38,7 +38,7 @@ class TicketStatusInput(ToolInput):
 
 
 class PolicySearchInput(ToolInput):
-    query: Annotated[str, BeforeValidator(_clean_text)] = Field(
+    query: Annotated[str, BeforeValidator(clean_text)] = Field(
         min_length=1,
         max_length=300,
         description="What the customer wants to know, in a few words. At most 300 characters.",

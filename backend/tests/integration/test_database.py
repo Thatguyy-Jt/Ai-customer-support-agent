@@ -33,6 +33,10 @@ def test_migrations_apply_reverse_and_reapply(
         "documents",
         "document_chunks",
         "support_tickets",
+        "conversations",
+        "agent_runs",
+        "messages",
+        "tool_calls",
     }
 
     command.upgrade(alembic_config, "head")

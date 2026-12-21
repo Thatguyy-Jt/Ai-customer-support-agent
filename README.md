@@ -4,7 +4,7 @@ A portfolio project: a customer support agent for a fictional online store.
 
 ## Status
 
-Phases 1 to 3 (foundation, seed data, and read-only tools). The repository currently contains a FastAPI backend with:
+Phases 1 to 4 (foundation, seed data, read-only tools, and the agent loop). The repository currently contains a FastAPI backend with:
 
 - `GET /health/live`: the process is running
 - `GET /health/ready`: the database is reachable
@@ -12,9 +12,13 @@ Phases 1 to 3 (foundation, seed data, and read-only tools). The repository curre
 - A PostgreSQL database with pgvector, and Alembic migrations
 - Tables for users, orders, shipments, policy documents, and support tickets
 - A repeatable command that loads fictional demo data
-- Three read-only tools for a future agent: order lookup, ticket lookup, and keyword policy search. Each returns only the given customer's own records.
+- Three read-only tools: order lookup, ticket lookup, and keyword policy search. Order and ticket lookups return only the signed-in customer's own records.
+- A support agent that answers with Claude and these tools, within fixed limits on steps, tokens, and time
+- `POST /chat` and `GET /conversations/{id}`, with saved messages, tool calls, usage, and estimated cost
 
-No API endpoint uses these tools yet, and there is no agent, sign-in, or user interface. The planned scope is in [AGENTS.md](AGENTS.md).
+**The agent has not been tested with the real Claude API yet.** Its automated tests use a scripted stand-in for Claude, and the evals in `backend/tests/evals` have not been run.
+
+The agent can only look things up. It cannot create returns or tickets yet. There is no user interface, and the only sign-in is a password-free header for local demos. The planned scope is in [AGENTS.md](AGENTS.md).
 
 ## Run it
 
@@ -29,6 +33,24 @@ Order dates are relative to the day you load the data. Loading it again moves th
 
 `docker compose down` stops everything and keeps the data.
 
+## Chat with the agent
+
+Chat calls the Claude API, which costs money, and needs your own API key. Messages and order details are sent to Anthropic, so do not enter real personal information.
+
+1. In `.env`, set `ANTHROPIC_API_KEY` and `DEMO_AUTH_ENABLED=true`.
+2. Run `docker compose up --build -d` and load the demo data as above.
+3. Send a message, in Bash:
+
+   ```bash
+   curl -s localhost:8000/chat -H 'Content-Type: application/json' \
+     -H 'X-Demo-User: amara.cole@example.com' \
+     -d '{"message": "Where is my order ORD-2048?"}'
+   ```
+
+To continue a conversation, add the returned `conversation_id` to the body. The other demo customer is `daniel.reyes@example.com`.
+
+Demo sign-in lets anyone who can reach the API act as any user. It is off by default, and the app refuses to start with it on when `APP_ENV` is `production`.
+
 ## Develop
 
 You need [uv](https://docs.astral.sh/uv/), which installs the right Python version. From `backend/`:
@@ -40,6 +62,7 @@ uv run ruff format --check .
 uv run mypy app scripts
 uv run pytest -m "not integration"   # no database needed
 uv run pytest                        # needs: docker compose up -d db
+uv run pytest tests/evals -m evals   # calls Claude and costs money; also needs the database
 ```
 
 To try a tool as a demo user, load the demo data, then run this from `backend/` in Bash:

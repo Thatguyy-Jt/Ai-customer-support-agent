@@ -9,12 +9,10 @@ import json
 import sys
 from collections.abc import Sequence
 
-from sqlalchemy import select
-
 from app.config import ConfigurationError, Settings, load_settings
 from app.db import Database
-from app.models import User
 from app.observability.logging import configure_logging
+from app.repositories.users import get_user_by_email
 from app.security.identity import Caller
 from app.tools.registry import ToolRegistry, ToolResult, failure_from_exception
 
@@ -30,7 +28,7 @@ async def run_tool(
                 asyncio.timeout(settings.tool_timeout_seconds),
                 database.sessions() as session,
             ):
-                user = await session.scalar(select(User).where(User.email == email))
+                user = await get_user_by_email(session, email)
         except Exception as exc:
             return failure_from_exception(exc)
         if user is None:

@@ -13,6 +13,9 @@ __pycache__/
 .coverage
 htmlcov/
 
+# Agent eval results
+backend/eval-results/
+
 # Node / Next.js
 node_modules/
 .next/

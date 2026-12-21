@@ -5,8 +5,10 @@ description = "Backend for a fictional store's customer support agent"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic>=1.20.1",
+    "anthropic>=2.23,<3",
     "asyncpg>=0.32.0",
     "fastapi>=0.168.3",
+    "httpx2>=2.18.1",
     "pydantic-settings>=2.16.4",
     "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn>=0.58.0",
@@ -37,11 +39,14 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--strict-markers --import-mode=importlib"
-markers = ["integration: needs the PostgreSQL database from compose.yaml"]
+markers = [
+    "integration: needs the PostgreSQL database from compose.yaml",
+    "case(id): the stable ID of an eval case",
+    "evals: calls the real Claude API and costs money; runs only with -m evals",
+]
 
 [dependency-groups]
 dev = [
-    "httpx2>=2.18.1",
     "mypy>=2.5.0",
     "pytest>=9.2.0",
     "python-dotenv>=1.2.4",

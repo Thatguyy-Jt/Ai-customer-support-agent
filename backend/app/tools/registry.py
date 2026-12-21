@@ -6,11 +6,10 @@ from collections.abc import Sequence
 from time import perf_counter
 from typing import Any
 
-import asyncpg
 from pydantic import ValidationError
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.db import DATABASE_ERRORS
 from app.schemas.tools import ToolError, ToolErrorCode, ToolFailure, ToolInput, ToolSuccess
 from app.security.identity import Caller
 from app.tools.definitions import TOOLS, Tool
@@ -18,9 +17,6 @@ from app.tools.definitions import TOOLS, Tool
 logger = logging.getLogger(__name__)
 
 ToolResult = ToolSuccess | ToolFailure
-
-# asyncpg errors raised while connecting are not always wrapped by SQLAlchemy.
-DATABASE_ERRORS = (SQLAlchemyError, OSError, asyncpg.PostgresError, asyncpg.InterfaceError)
 
 
 def failure(code: ToolErrorCode, message: str) -> ToolFailure:

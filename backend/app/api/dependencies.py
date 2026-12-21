@@ -9,6 +9,7 @@ from app.config import Settings
 from app.db import Database
 from app.security.demo_auth import DEMO_USER_HEADER, sign_in_demo_user
 from app.security.identity import Caller
+from app.services.actions import ActionService
 from app.services.conversations import ConversationService
 
 
@@ -31,5 +32,11 @@ def get_conversations(request: Request) -> ConversationService:
     return service
 
 
+def get_actions(request: Request) -> ActionService:
+    service: ActionService = request.app.state.actions
+    return service
+
+
 CurrentCaller = Annotated[Caller, Depends(get_caller)]
 Conversations = Annotated[ConversationService, Depends(get_conversations)]
+Actions = Annotated[ActionService, Depends(get_actions)]

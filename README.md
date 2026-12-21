@@ -4,7 +4,7 @@ A portfolio project: a customer support agent for a fictional online store.
 
 ## Status
 
-Phases 1 to 4 (foundation, seed data, read-only tools, and the agent loop). The repository currently contains a FastAPI backend with:
+Phases 1 to 4 and 6 (foundation, seed data, read-only tools, the agent loop, and the write workflow). Phase 5, policy search by meaning, comes next. The repository currently contains a FastAPI backend with:
 
 - `GET /health/live`: the process is running
 - `GET /health/ready`: the database is reachable
@@ -14,11 +14,14 @@ Phases 1 to 4 (foundation, seed data, read-only tools, and the agent loop). The 
 - A repeatable command that loads fictional demo data
 - Three read-only tools: order lookup, ticket lookup, and keyword policy search. Order and ticket lookups return only the signed-in customer's own records.
 - A support agent that answers with Claude and these tools, within fixed limits on steps, tokens, and time
+- Return eligibility decided by fixed rules in code, not by the model
+- Return requests and support tickets that the agent can only prepare. A record is created when the customer confirms it with `POST /actions/{id}/confirm`, which does not involve the model.
+- An audit trail of eligibility checks, prepared actions, confirmations, and refusals
 - `POST /chat` and `GET /conversations/{id}`, with saved messages, tool calls, usage, and estimated cost
 
 **The agent has not been tested with the real Claude API yet.** Its automated tests use a scripted stand-in for Claude, and the evals in `backend/tests/evals` have not been run.
 
-The agent can only look things up. It cannot create returns or tickets yet. There is no user interface, and the only sign-in is a password-free header for local demos. The planned scope is in [AGENTS.md](AGENTS.md).
+A submitted return is only a request that waits for review. There is no way to review, approve, or refund one yet. There is no user interface, and the only sign-in is a password-free header for local demos. The planned scope is in [AGENTS.md](AGENTS.md).
 
 ## Run it
 
@@ -48,6 +51,14 @@ Chat calls the Claude API, which costs money, and needs your own API key. Messag
    ```
 
 To continue a conversation, add the returned `conversation_id` to the body. The other demo customer is `daniel.reyes@example.com`.
+
+If the agent prepares a return or a ticket, the response has a `pending_action`. Nothing is submitted until you confirm it, within 30 minutes:
+
+```bash
+curl -s -X POST localhost:8000/actions/ACTION_ID/confirm -H 'X-Demo-User: amara.cole@example.com'
+```
+
+Use `cancel` in place of `confirm` to drop it. Answering "yes" in the chat does not submit anything.
 
 Demo sign-in lets anyone who can reach the API act as any user. It is off by default, and the app refuses to start with it on when `APP_ENV` is `production`.
 

@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.orchestrator import Agent, AgentResult, ChatTurn, Outcome
 from app.config import Settings
-from app.models import AgentRun, Conversation, Message, ToolCall
+from app.models import AgentRun, Conversation, Message, PendingAction, ToolCall
 from app.observability.trace import current_trace_id
+from app.repositories.actions import get_current_action_for_user, replace_pending_actions
 from app.repositories.conversations import (
     count_user_messages_since,
     get_conversation_for_user,
@@ -18,6 +19,7 @@ from app.repositories.conversations import (
 )
 from app.repositories.users import lock_user
 from app.security.identity import Caller
+from app.services.audit import record_audit
 
 
 class ConversationNotFoundError(LookupError):
@@ -37,6 +39,7 @@ class ChatReply:
     conversation_id: UUID
     reply: str
     outcome: Outcome
+    pending_action: PendingAction | None
 
 
 class ConversationService:
@@ -54,14 +57,21 @@ class ConversationService:
         conversation_id, history = await self._save_message(caller, text, conversation_id)
         # No database connection is held while the agent works.
         result = await self._agent.run(caller, history)
-        await self._save_result(conversation_id, result)
-        return ChatReply(conversation_id, result.reply, result.outcome)
+        action = await self._save_result(caller, conversation_id, result)
+        return ChatReply(conversation_id, result.reply, result.outcome, action)
 
-    async def messages(self, caller: Caller, conversation_id: UUID) -> list[Message]:
+    async def read(
+        self, caller: Caller, conversation_id: UUID
+    ) -> tuple[list[Message], PendingAction | None]:
+        """Return the messages and the action that waits for confirmation, if any."""
         async with self._sessions() as session:
             if not await get_conversation_for_user(session, caller.user_id, conversation_id):
                 raise ConversationNotFoundError
-            return await list_messages_for_user(session, caller.user_id, conversation_id)
+            messages = await list_messages_for_user(session, caller.user_id, conversation_id)
+            action = await get_current_action_for_user(
+                session, caller.user_id, conversation_id, datetime.now(UTC)
+            )
+            return messages, action
 
     async def _save_message(
         self, caller: Caller, text: str, conversation_id: UUID | None
@@ -93,9 +103,15 @@ class ConversationService:
             turns.pop(0)
         return conversation_id, turns
 
-    async def _save_result(self, conversation_id: UUID, result: AgentResult) -> None:
+    async def _save_result(
+        self, caller: Caller, conversation_id: UUID, result: AgentResult
+    ) -> PendingAction | None:
+        """Save the run and return the action that now waits for confirmation, if any."""
         run_id = uuid4()
+        now = datetime.now(UTC)
         async with self._sessions.begin() as session:
+            # Taking turns with confirmations keeps the pending action consistent.
+            await lock_user(session, caller.user_id)
             session.add(
                 AgentRun(
                     id=run_id,
@@ -134,3 +150,38 @@ class ConversationService:
                     content=result.reply,
                 )
             )
+            for decision in result.decisions:
+                record_audit(
+                    session,
+                    caller,
+                    "return_eligibility_check",
+                    "order_item",
+                    decision.order_item_id,
+                    decision.code,
+                    reason=decision.reason,
+                    policy_version=decision.policy_version,
+                )
+            if result.proposal:
+                await replace_pending_actions(session, caller.user_id, conversation_id, now)
+                action = PendingAction(
+                    id=uuid4(),
+                    conversation_id=conversation_id,
+                    user_id=caller.user_id,
+                    kind=result.proposal.kind,
+                    details=result.proposal.details,
+                    summary=result.proposal.summary,
+                    status="pending",
+                    expires_at=now + timedelta(minutes=self._settings.action_expiry_minutes),
+                )
+                session.add(action)
+                record_audit(
+                    session,
+                    caller,
+                    "action_prepare",
+                    "pending_action",
+                    action.id,
+                    "pending",
+                    kind=action.kind,
+                )
+                return action
+            return await get_current_action_for_user(session, caller.user_id, conversation_id, now)

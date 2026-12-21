@@ -19,6 +19,15 @@ class PolicyMatch(NamedTuple):
     text: str
 
 
+async def get_policy_in_effect(session: AsyncSession, title: str, on: date) -> Document | None:
+    document: Document | None = await session.scalar(
+        select(Document).where(
+            Document.title == title, Document.active, Document.effective_from <= on
+        )
+    )
+    return document
+
+
 async def search_policies(
     session: AsyncSession, query: str, category: str | None, on: date, limit: int
 ) -> list[PolicyMatch]:

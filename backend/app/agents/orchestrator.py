@@ -11,15 +11,15 @@ from typing import Any, Literal
 
 from app.config import Settings
 from app.providers.claude import ModelClient, ModelUnavailableError, ToolRequest, Usage
-from app.schemas.tools import ToolSuccess
+from app.schemas.tools import Decision, Proposal, ToolSuccess
 from app.security.identity import Caller
 from app.security.redaction import redact
 from app.tools.definitions import TOOL_SCHEMA_VERSION
-from app.tools.registry import ToolRegistry
+from app.tools.registry import ToolRegistry, ToolResult
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "support_system_v1"
+PROMPT_VERSION = "support_system_v2"
 PROMPT_FILE = Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.md"
 
 Outcome = Literal["answered", "limit_reached", "refused", "unavailable", "failed"]
@@ -63,6 +63,10 @@ class AgentResult:
     estimated_cost_usd: Decimal
     duration_ms: int
     model: str
+    # Eligibility checks made during the run, for the audit trail.
+    decisions: list[Decision] = field(default_factory=list)
+    # The last action the agent prepared. It still needs the customer's confirmation.
+    proposal: Proposal | None = None
     prompt_version: str = PROMPT_VERSION
     tool_schema_version: str = TOOL_SCHEMA_VERSION
 
@@ -75,6 +79,8 @@ class _Progress:
     steps: int = 0
     usage: Usage = field(default_factory=Usage)
     tool_calls: list[ToolCallRecord] = field(default_factory=list)
+    decisions: list[Decision] = field(default_factory=list)
+    proposal: Proposal | None = None
 
 
 class Agent:
@@ -112,6 +118,9 @@ class Agent:
             estimated_cost_usd=self._cost(progress.usage),
             duration_ms=round((perf_counter() - started) * 1000),
             model=self._model.model,
+            decisions=progress.decisions,
+            # An unfinished run never asks the customer to confirm anything.
+            proposal=progress.proposal if outcome == "answered" else None,
         )
         logger.info(
             "Agent run",
@@ -163,11 +172,29 @@ class Agent:
                 *(self._run_tool(request, caller, progress) for request in reply.tool_requests)
             )
             progress.messages.append({"role": "assistant", "content": reply.raw_content})
-            progress.messages.append({"role": "user", "content": results})
+            progress.messages.append(
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": request.id,
+                            "content": result.model_dump_json(),
+                            "is_error": not result.ok,
+                        }
+                        for request, result in zip(reply.tool_requests, results, strict=True)
+                    ],
+                }
+            )
+            for result in results:
+                if isinstance(result, ToolSuccess):
+                    if result.decision:
+                        progress.decisions.append(result.decision)
+                    progress.proposal = result.proposal or progress.proposal
 
     async def _run_tool(
         self, request: ToolRequest, caller: Caller, progress: _Progress
-    ) -> dict[str, Any]:
+    ) -> ToolResult:
         started = perf_counter()
         result = await self._registry.run(request.name, request.arguments, caller)
         outcome = "ok" if isinstance(result, ToolSuccess) else result.error.code
@@ -183,12 +210,7 @@ class Agent:
                 duration_ms=round((perf_counter() - started) * 1000),
             )
         )
-        return {
-            "type": "tool_result",
-            "tool_use_id": request.id,
-            "content": result.model_dump_json(),
-            "is_error": not result.ok,
-        }
+        return result
 
     def _cost(self, usage: Usage) -> Decimal:
         prices = self._settings

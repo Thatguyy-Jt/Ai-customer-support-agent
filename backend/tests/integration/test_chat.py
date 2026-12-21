@@ -76,7 +76,7 @@ def test_a_conversation_is_answered_and_saved(
         "SELECT outcome, model, prompt_version, tool_schema_version, steps, input_tokens, "
         "estimated_cost_usd::text, trace_id FROM agent_runs ORDER BY created_at LIMIT 1"
     )[0]
-    assert run[:4] == ("answered", "scripted-model", "support_system_v1", "1")
+    assert run[:4] == ("answered", "scripted-model", "support_system_v2", "2")
     assert run[4:] == (2, 2000, "0.012000", body["trace_id"])
     assert run_sql("SELECT tool_name, arguments->>'order_reference', outcome FROM tool_calls") == [
         ("get_order_status", "ORD-2048", "ok")

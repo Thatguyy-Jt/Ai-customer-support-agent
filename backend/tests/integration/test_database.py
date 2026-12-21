@@ -37,6 +37,9 @@ def test_migrations_apply_reverse_and_reapply(
         "agent_runs",
         "messages",
         "tool_calls",
+        "return_requests",
+        "pending_actions",
+        "audit_events",
     }
 
     command.upgrade(alembic_config, "head")

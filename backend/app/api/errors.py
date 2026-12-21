@@ -2,6 +2,7 @@
 
 import logging
 from http import HTTPStatus
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -23,6 +24,11 @@ class ApiError(Exception):
         self.status = status
         self.code = code
         self.message = message
+
+
+def documented_errors(*statuses: int) -> dict[int | str, dict[str, Any]]:
+    """Describe error responses in the API docs."""
+    return {status: {"model": ErrorResponse} for status in statuses}
 
 
 def error_response(

@@ -63,8 +63,8 @@ def test_an_answer_without_tools(offline_settings: Settings) -> None:
     result = run(offline_settings, model)
     assert (result.outcome, result.reply, result.steps) == ("answered", "Hello.", 1)
     assert result.model == "scripted-model"
-    assert result.prompt_version == "support_system_v1"
-    assert result.tool_schema_version == "1"
+    assert result.prompt_version == "support_system_v2"
+    assert result.tool_schema_version == "2"
     assert model.requests[0]["messages"] == [{"role": "user", "content": "secret question"}]
 
 

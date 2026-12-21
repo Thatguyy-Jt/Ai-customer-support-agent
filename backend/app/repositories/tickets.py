@@ -2,10 +2,12 @@
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import Sequence, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import SupportTicket
+
+TICKET_REFERENCES = Sequence("ticket_reference_seq", start=2001)
 
 
 async def get_ticket_for_user(
@@ -17,3 +19,7 @@ async def get_ticket_for_user(
         )
     )
     return ticket
+
+
+async def next_ticket_reference(session: AsyncSession) -> str:
+    return f"TCK-{await session.scalar(select(TICKET_REFERENCES.next_value()))}"

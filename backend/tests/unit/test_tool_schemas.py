@@ -16,6 +16,9 @@ def test_definitions_are_strict_and_never_ask_for_identity() -> None:
         "get_order_status",
         "get_ticket_status",
         "search_support_policy",
+        "check_return_eligibility",
+        "prepare_return_request",
+        "prepare_support_ticket",
     ]
     for definition in definitions:
         assert set(definition) == {"name", "description", "input_schema"}

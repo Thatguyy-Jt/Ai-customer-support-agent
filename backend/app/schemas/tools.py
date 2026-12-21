@@ -2,10 +2,24 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+
+from app.services.eligibility import EligibilityCode, ReturnReason
+
+ActionKind = Literal["return_request", "support_ticket"]
+TicketTopic = Literal[
+    "suspected_fraud",
+    "damaged_item",
+    "incorrect_item",
+    "missing_parcel",
+    "return_exception",
+    "order_change",
+    "delivery",
+    "other",
+]
 
 
 def _clean_reference(value: object) -> object:
@@ -48,12 +62,38 @@ class PolicySearchInput(ToolInput):
     )
 
 
+class ReturnInput(ToolInput):
+    # IDs arrive as JSON text, which strict mode would refuse.
+    order_item_id: Annotated[UUID, Field(strict=False)] = Field(
+        description="The item's id from get_order_status. Not an order reference or a SKU."
+    )
+    reason: ReturnReason = Field(description="The customer's reason. Ask if they have not said.")
+
+
+class TicketInput(ToolInput):
+    topic: TicketTopic = Field(description="The closest match for what the customer needs.")
+    summary: Annotated[str, BeforeValidator(clean_text)] = Field(
+        min_length=1,
+        max_length=1000,
+        description=(
+            "What happened and what the customer needs, using only what they told you or a tool "
+            "returned. Include the order reference if there is one. At most 1000 characters."
+        ),
+    )
+
+
+class ReturnRequestView(BaseModel):
+    reference: str
+    status: str
+
+
 class OrderItemView(BaseModel):
     id: UUID
     name: str
     category: str
     quantity: int
     status: str
+    return_request: ReturnRequestView | None
 
 
 class ShipmentView(BaseModel):
@@ -88,10 +128,30 @@ class PassageView(BaseModel):
     text: str
 
 
+class Proposal(BaseModel):
+    """An action for the customer to confirm. The conversation service saves it."""
+
+    kind: ActionKind
+    summary: str
+    details: dict[str, Any]
+
+
+class Decision(BaseModel):
+    """An eligibility result to record in the audit trail."""
+
+    order_item_id: UUID
+    reason: ReturnReason
+    code: EligibilityCode
+    policy_version: int | None
+
+
 class ToolSuccess(BaseModel):
     ok: Literal[True] = True
     source: str
     as_of: datetime
+    # For the application only. The model never sees these two.
+    proposal: Proposal | None = Field(default=None, exclude=True)
+    decision: Decision | None = Field(default=None, exclude=True)
 
 
 class OrderResult(ToolSuccess):
@@ -107,6 +167,31 @@ class TicketResult(ToolSuccess):
 class PolicySearchResult(ToolSuccess):
     source: Literal["policy_documents"] = "policy_documents"
     passages: list[PassageView]
+
+
+class EligibilityView(BaseModel):
+    item: str
+    eligible: bool
+    code: EligibilityCode
+    explanation: str
+    last_day: date | None
+    policy: str | None
+    policy_version: int | None
+
+
+class EligibilityResult(ToolSuccess):
+    source: Literal["return_rules"] = "return_rules"
+    eligibility: EligibilityView
+
+
+class PreparedResult(ToolSuccess):
+    """What was prepared. Nothing has been submitted at this point."""
+
+    source: Literal["return_rules", "ticket_service"]
+    prepared: bool
+    submitted: Literal[False] = False
+    summary: str | None = None
+    eligibility: EligibilityView | None = None
 
 
 ToolErrorCode = Literal[

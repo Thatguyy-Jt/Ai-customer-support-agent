@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     agent_max_total_tokens: int = Field(default=50_000, ge=1000)
     agent_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
     agent_history_messages: int = Field(default=20, ge=1, le=100)
+    action_expiry_minutes: int = Field(default=30, ge=1, le=1440)
     chat_messages_per_hour: int = Field(default=30, ge=1)
 
     # US dollars per million tokens, for cost estimates. These match claude-opus-5-5.

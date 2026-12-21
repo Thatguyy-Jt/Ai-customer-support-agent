@@ -23,4 +23,6 @@ class SupportTicket(Base):
     description: Mapped[str]
     priority: Mapped[str]
     status: Mapped[str]
+    # Set on tickets opened through the agent.
+    idempotency_key: Mapped[UUID | None] = mapped_column(unique=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

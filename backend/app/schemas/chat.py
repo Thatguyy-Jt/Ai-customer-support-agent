@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
+from app.schemas.actions import PendingActionView
 from app.schemas.tools import clean_text
 
 
@@ -21,6 +22,8 @@ class ChatResponse(BaseModel):
     reply: str
     # Anything other than "answered" means the reply is a fixed, safe message.
     outcome: Literal["answered", "limit_reached", "refused", "unavailable", "failed"]
+    # Waiting for the customer to confirm or cancel it.
+    pending_action: PendingActionView | None
     trace_id: str
 
 
@@ -33,4 +36,5 @@ class MessageView(BaseModel):
 class ConversationResponse(BaseModel):
     conversation_id: UUID
     messages: list[MessageView]
+    pending_action: PendingActionView | None
     trace_id: str

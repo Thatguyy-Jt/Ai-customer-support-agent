@@ -13,6 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.schemas.tools import (
     OrderStatusInput,
     PolicySearchInput,
+    ReturnInput,
+    TicketInput,
     TicketStatusInput,
     ToolInput,
     ToolSuccess,
@@ -20,10 +22,11 @@ from app.schemas.tools import (
 from app.security.identity import Caller
 from app.services.orders import get_order_status
 from app.services.policies import search_support_policy
-from app.services.tickets import get_ticket_status
+from app.services.returns import check_return_eligibility, prepare_return_request
+from app.services.tickets import get_ticket_status, prepare_support_ticket
 
 # Change this whenever a tool's name, description, or schema changes.
-TOOL_SCHEMA_VERSION = "1"
+TOOL_SCHEMA_VERSION = "2"
 
 # Strict tool schemas do not support these. The input models still enforce them.
 UNSUPPORTED_KEYWORDS = {"minLength", "maxLength"}
@@ -79,6 +82,28 @@ async def _policy_search(
     return await search_support_policy(session, arguments.query, arguments.category)
 
 
+async def _check_return(
+    session: AsyncSession, caller: Caller, arguments: ReturnInput
+) -> ToolSuccess | None:
+    return await check_return_eligibility(
+        session, caller, arguments.order_item_id, arguments.reason
+    )
+
+
+async def _prepare_return(
+    session: AsyncSession, caller: Caller, arguments: ReturnInput
+) -> ToolSuccess | None:
+    return await prepare_return_request(session, caller, arguments.order_item_id, arguments.reason)
+
+
+async def _prepare_ticket(
+    session: AsyncSession, caller: Caller, arguments: TicketInput
+) -> ToolSuccess | None:
+    return prepare_support_ticket(arguments.topic, arguments.summary)
+
+
+# None of these can create or change a record. The "prepare" tools only describe an
+# action, which the customer then confirms through the API.
 TOOLS = (
     Tool(
         name="get_order_status",
@@ -112,5 +137,38 @@ TOOLS = (
         ),
         input_model=PolicySearchInput,
         handler=_policy_search,
+    ),
+    Tool(
+        name="check_return_eligibility",
+        description=(
+            "Check whether the store's rules allow an item to be returned. Call this before "
+            "saying anything about whether a specific item can be returned. Get the item ID from "
+            "get_order_status first. Report the result as given; you cannot change it."
+        ),
+        input_model=ReturnInput,
+        handler=_check_return,
+        not_found_message="No matching item was found for this customer.",
+    ),
+    Tool(
+        name="prepare_return_request",
+        description=(
+            "Prepare a return request for the customer to confirm. Call this only when the "
+            "customer has asked to return the item and has given a reason. This does not submit "
+            "anything. The customer must use the confirmation step shown with your reply."
+        ),
+        input_model=ReturnInput,
+        handler=_prepare_return,
+        not_found_message="No matching item was found for this customer.",
+    ),
+    Tool(
+        name="prepare_support_ticket",
+        description=(
+            "Prepare a support ticket for the customer to confirm. Call this when a person needs "
+            "to help, such as for damaged or incorrect items, suspected fraud, exceptions, or "
+            "questions you cannot answer, and the customer agrees to it. This does not open the "
+            "ticket. The customer must use the confirmation step shown with your reply."
+        ),
+        input_model=TicketInput,
+        handler=_prepare_ticket,
     ),
 )

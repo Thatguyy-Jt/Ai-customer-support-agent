@@ -7,13 +7,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.agents.orchestrator import Agent
-from app.api import chat, health
+from app.api import actions, chat, health
 from app.api.errors import register_error_handlers
 from app.config import Settings, load_settings
 from app.db import Database
 from app.observability.logging import configure_logging
 from app.observability.middleware import TraceMiddleware
 from app.providers.claude import ClaudeClient, ModelClient
+from app.services.actions import ActionService
 from app.services.conversations import ConversationService
 from app.tools.registry import ToolRegistry
 
@@ -38,6 +39,7 @@ def create_app(settings: Settings | None = None, model: ModelClient | None = Non
         app.state.settings = config
         app.state.database = database
         app.state.conversations = ConversationService(database.sessions, agent, config)
+        app.state.actions = ActionService(database.sessions)
         if config.demo_auth_enabled:
             logger.warning("Demo sign-in is on: anyone who can reach the API can use any account")
         if agent is None:
@@ -55,4 +57,5 @@ def create_app(settings: Settings | None = None, model: ModelClient | None = Non
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(chat.router)
+    app.include_router(actions.router)
     return app

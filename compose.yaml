@@ -42,5 +42,14 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Loads the demo data. Runs only when asked: docker compose run --build --rm seed
+  seed:
+    <<: *backend
+    profiles: ["seed"]
+    command: ["python", "-m", "scripts.seed"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   db-data:

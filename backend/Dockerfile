@@ -15,6 +15,7 @@ RUN uv sync --frozen --no-dev --no-cache
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
+COPY scripts ./scripts
 
 RUN useradd --system --no-create-home --uid 10001 app
 USER app

@@ -7,7 +7,7 @@ from sqlalchemy import Connection
 
 from app.config import load_settings
 from app.db import create_engine
-from app.models.base import Base
+from app.models import Base
 from app.observability.logging import configure_logging
 
 

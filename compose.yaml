@@ -7,6 +7,7 @@ x-backend: &backend
     APP_ENV: ${APP_ENV:-local}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
     DB_CONNECT_TIMEOUT_SECONDS: ${DB_CONNECT_TIMEOUT_SECONDS:-3}
+    TOOL_TIMEOUT_SECONDS: ${TOOL_TIMEOUT_SECONDS:-5}
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?set in .env}:${POSTGRES_PASSWORD:?set in .env}@db:5432/${POSTGRES_DB:?set in .env}
 
 services:

@@ -4,7 +4,7 @@ A portfolio project: a customer support agent for a fictional online store.
 
 ## Status
 
-Phases 1 and 2 (foundation and seed data). The repository currently contains a FastAPI backend with:
+Phases 1 to 3 (foundation, seed data, and read-only tools). The repository currently contains a FastAPI backend with:
 
 - `GET /health/live`: the process is running
 - `GET /health/ready`: the database is reachable
@@ -12,8 +12,9 @@ Phases 1 and 2 (foundation and seed data). The repository currently contains a F
 - A PostgreSQL database with pgvector, and Alembic migrations
 - Tables for users, orders, shipments, policy documents, and support tickets
 - A repeatable command that loads fictional demo data
+- Three read-only tools for a future agent: order lookup, ticket lookup, and keyword policy search. Each returns only the given customer's own records.
 
-No API endpoint reads this data yet, and there is no agent, sign-in, or user interface. The planned scope is in [AGENTS.md](AGENTS.md).
+No API endpoint uses these tools yet, and there is no agent, sign-in, or user interface. The planned scope is in [AGENTS.md](AGENTS.md).
 
 ## Run it
 
@@ -40,6 +41,14 @@ uv run mypy app scripts
 uv run pytest -m "not integration"   # no database needed
 uv run pytest                        # needs: docker compose up -d db
 ```
+
+To try a tool as a demo user, load the demo data, then run this from `backend/` in Bash:
+
+```bash
+uv run python -m scripts.run_tool --as amara.cole@example.com get_order_status '{"order_reference": "ORD-2048"}'
+```
+
+This command has no sign-in, so it refuses to run when `APP_ENV` is `production`. Policy search matches words, not meaning, so it can miss synonyms.
 
 To run the API outside Docker, start the database with `docker compose up -d db`, then:
 

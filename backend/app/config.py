@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     database_url: SecretStr
     db_connect_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
+    tool_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
 
     @field_validator("database_url")
     @classmethod

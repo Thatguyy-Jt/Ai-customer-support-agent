@@ -39,7 +39,7 @@ services:
 
   api:
     <<: *backend
-    # Only the API gets the Claude key and the demo sign-in switch.
+    # Only the API gets the Claude key and the sign-in settings.
     environment:
       <<: *environment
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -47,7 +47,8 @@ services:
       ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}
       CHAT_MESSAGES_PER_HOUR: ${CHAT_MESSAGES_PER_HOUR:-30}
       ACTION_EXPIRY_MINUTES: ${ACTION_EXPIRY_MINUTES:-30}
-      DEMO_AUTH_ENABLED: ${DEMO_AUTH_ENABLED:-false}
+      CLERK_ISSUER: ${CLERK_ISSUER:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

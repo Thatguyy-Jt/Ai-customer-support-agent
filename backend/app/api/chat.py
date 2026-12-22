@@ -9,7 +9,14 @@ from app.api.errors import ApiError, documented_errors
 from app.models import PendingAction
 from app.observability.trace import current_trace_id
 from app.schemas.actions import PendingActionView
-from app.schemas.chat import ChatRequest, ChatResponse, ConversationResponse, MessageView
+from app.schemas.chat import (
+    ChatRequest,
+    ChatResponse,
+    ConversationListResponse,
+    ConversationResponse,
+    ConversationSummaryView,
+    MessageView,
+)
 from app.services.conversations import (
     AgentNotConfiguredError,
     ConversationNotFoundError,
@@ -23,7 +30,7 @@ def _view(action: PendingAction | None) -> PendingActionView | None:
     return PendingActionView.model_validate(action, from_attributes=True) if action else None
 
 
-@router.post("/chat", responses=documented_errors(401, 404, 422, 429, 503))
+@router.post("/chat", responses=documented_errors(401, 403, 404, 422, 429, 503))
 async def chat(
     body: ChatRequest, caller: CurrentCaller, conversations: Conversations
 ) -> ChatResponse:
@@ -46,7 +53,22 @@ async def chat(
     )
 
 
-@router.get("/conversations/{conversation_id}", responses=documented_errors(401, 404, 422, 503))
+@router.get("/conversations", responses=documented_errors(401, 403, 503))
+async def list_conversations(
+    caller: CurrentCaller, conversations: Conversations
+) -> ConversationListResponse:
+    recent = await conversations.list_recent(caller)
+    return ConversationListResponse(
+        conversations=[
+            ConversationSummaryView.model_validate(item, from_attributes=True) for item in recent
+        ],
+        trace_id=current_trace_id(),
+    )
+
+
+@router.get(
+    "/conversations/{conversation_id}", responses=documented_errors(401, 403, 404, 422, 503)
+)
 async def get_conversation(
     conversation_id: UUID, caller: CurrentCaller, conversations: Conversations
 ) -> ConversationResponse:

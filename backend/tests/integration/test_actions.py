@@ -16,6 +16,7 @@ from app.main import create_app
 from app.services import actions as actions_module
 from scripts.seed import main as seed
 from scripts.seed_data.records import AMARA, DANIEL, seed_id
+from tests.clerk import clerk_id, make_verifier, signed_in, with_clerk
 from tests.fakes import ScriptedModel, answer, use_tools
 
 pytestmark = pytest.mark.integration
@@ -31,17 +32,18 @@ SWEATER = item("ORD-2040", "APP-221")
 
 
 @pytest.fixture(autouse=True)
-def seeded(empty_tables: None) -> None:
+def seeded(empty_tables: None, run_sql: RunSql) -> None:
     # Confirming uses the real date, so the demo dates must be current.
     assert seed(["--as-of", datetime.now(UTC).date().isoformat()]) == 0
+    for email in (AMARA, DANIEL):
+        run_sql("UPDATE users SET clerk_user_id = $1 WHERE email = $2", clerk_id(email), email)
 
 
 @contextmanager
 def api(*script: Any) -> Iterator[TestClient]:
-    settings = load_settings().model_copy(
-        update={"demo_auth_enabled": True, "anthropic_api_key": None}
-    )
-    with TestClient(create_app(settings, ScriptedModel(*script))) as client:
+    settings = with_clerk(load_settings(), anthropic_api_key=None)
+    model = ScriptedModel(*script)
+    with TestClient(create_app(settings, model, make_verifier(settings))) as client:
         yield client
 
 
@@ -57,14 +59,14 @@ def chat(client: TestClient, email: str = AMARA, conversation: str | None = None
     response = client.post(
         "/chat",
         json={"message": "Please help", "conversation_id": conversation},
-        headers={"X-Demo-User": email},
+        headers=signed_in(email),
     )
     assert response.status_code == 200
     return response.json()
 
 
 def act(client: TestClient, action: str, step: str = "confirm", email: str = AMARA) -> Any:
-    return client.post(f"/actions/{action}/{step}", headers={"X-Demo-User": email})
+    return client.post(f"/actions/{action}/{step}", headers=signed_in(email))
 
 
 def count(run_sql: RunSql, table: str) -> int:
@@ -109,7 +111,7 @@ def test_confirming_creates_one_reviewable_request(run_sql: RunSql) -> None:
         action = body["pending_action"]
         assert action["kind"] == "return_request"
         assert "Rain Jacket x 1 (order ORD-2031)" in action["summary"]
-        headers = {"X-Demo-User": AMARA}
+        headers = signed_in(AMARA)
         path = f"/conversations/{body['conversation_id']}"
         assert client.get(path, headers=headers).json()["pending_action"] == action
 
@@ -179,7 +181,7 @@ def test_actions_that_cannot_be_confirmed(run_sql: RunSql) -> None:
         assert act(client, expired).json()["error"]["code"] == "expired"
         assert act(client, expired, "cancel").status_code == 409
         path = f"/conversations/{body['conversation_id']}"
-        response = client.get(path, headers={"X-Demo-User": AMARA})
+        response = client.get(path, headers=signed_in(AMARA))
         assert response.json()["pending_action"] is None
 
         body = chat(client)

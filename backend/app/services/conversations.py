@@ -15,11 +15,15 @@ from app.repositories.actions import get_current_action_for_user, replace_pendin
 from app.repositories.conversations import (
     count_user_messages_since,
     get_conversation_for_user,
+    list_conversations_for_user,
     list_messages_for_user,
 )
 from app.repositories.users import lock_user
 from app.security.identity import Caller
 from app.services.audit import record_audit
+
+LIST_LIMIT = 50
+TITLE_LENGTH = 60
 
 
 class ConversationNotFoundError(LookupError):
@@ -42,6 +46,19 @@ class ChatReply:
     pending_action: PendingAction | None
 
 
+@dataclass(frozen=True)
+class ConversationSummary:
+    id: UUID
+    title: str
+    last_message_at: datetime
+
+
+def make_title(first_message: str) -> str:
+    """Shorten a message to one line."""
+    text = " ".join(first_message.split())
+    return text if len(text) <= TITLE_LENGTH else text[: TITLE_LENGTH - 1].rstrip() + "…"
+
+
 class ConversationService:
     def __init__(
         self, sessions: async_sessionmaker[AsyncSession], agent: Agent | None, settings: Settings
@@ -59,6 +76,11 @@ class ConversationService:
         result = await self._agent.run(caller, history)
         action = await self._save_result(caller, conversation_id, result)
         return ChatReply(conversation_id, result.reply, result.outcome, action)
+
+    async def list_recent(self, caller: Caller) -> list[ConversationSummary]:
+        async with self._sessions() as session:
+            rows = await list_conversations_for_user(session, caller.user_id, LIST_LIMIT)
+        return [ConversationSummary(id_, make_title(first), last) for id_, first, last in rows]
 
     async def read(
         self, caller: Caller, conversation_id: UUID

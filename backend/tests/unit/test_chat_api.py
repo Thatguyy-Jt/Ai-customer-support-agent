@@ -3,47 +3,25 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import ConfigurationError, Settings, load_settings
+from app.config import Settings, load_settings
 from app.main import create_app
 from app.security.redaction import redact
-
-AMARA = {"X-Demo-User": "amara.cole@example.com"}
-
-
-def test_chat_needs_sign_in_and_demo_sign_in_is_off_by_default(
-    offline_settings: Settings,
-) -> None:
-    with TestClient(create_app(offline_settings)) as client:
-        for headers in ({}, AMARA):
-            response = client.post("/chat", json={"message": "hi"}, headers=headers)
-            assert response.status_code == 401
-            body = response.json()
-            assert body["error"]["code"] == "unauthorized"
-            assert body["trace_id"] == response.headers["X-Trace-Id"]
-        path = "/conversations/00000000-0000-0000-0000-000000000000"
-        assert client.get(path, headers=AMARA).status_code == 401
+from app.services.conversations import make_title
+from tests.clerk import make_verifier, signed_in, with_clerk
 
 
 def test_a_database_outage_is_reported_safely(
     offline_settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    settings = offline_settings.model_copy(update={"demo_auth_enabled": True})
-    with TestClient(create_app(settings)) as client:
-        response = client.post("/chat", json={"message": "hi"}, headers=AMARA)
+    settings = with_clerk(offline_settings)
+    with TestClient(create_app(settings, verifier=make_verifier(settings))) as client:
+        headers = signed_in("amara.cole@example.com")
+        response = client.post("/chat", json={"message": "hi"}, headers=headers)
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "unavailable"
     output = capsys.readouterr().out
-    assert "Demo sign-in is on" in output
-    for private in ("s3cretpw", "amara.cole"):
+    for private in ("s3cretpw", "amara"):
         assert private not in output + response.text
-
-
-def test_demo_sign_in_is_refused_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.setenv("DEMO_AUTH_ENABLED", "true")
-    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@127.0.0.1:1/db")
-    with pytest.raises(ConfigurationError, match="DEMO_AUTH_ENABLED"):
-        load_settings()
 
 
 @pytest.mark.parametrize("value", ["", "  "])
@@ -64,3 +42,9 @@ def test_a_blank_key_counts_as_missing(monkeypatch: pytest.MonkeyPatch, value: s
 )
 def test_redaction(value: object, expected: object) -> None:
     assert redact(value) == expected
+
+
+def test_titles_are_one_short_line() -> None:
+    assert make_title("Where is\n my  order?") == "Where is my order?"
+    assert make_title("x" * 60) == "x" * 60
+    assert make_title("x" * 61) == "x" * 59 + "…"

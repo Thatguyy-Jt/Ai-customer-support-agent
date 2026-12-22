@@ -275,6 +275,8 @@ Later, with a key: `uv run pytest tests/evals -m evals`
 
 ## Manual Test Procedure
 
+> Phase 7 removed the `X-Demo-User` header used below. Use the chat page instead; see the README.
+
 ### Without a key
 
 Chat needs a key, so the full flow is tested by integration tests with a scripted model. The eligibility tool can be tried directly. Use Git Bash, from the root.

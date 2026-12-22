@@ -33,6 +33,17 @@ class MessageView(BaseModel):
     created_at: datetime
 
 
+class ConversationSummaryView(BaseModel):
+    id: UUID
+    title: str
+    last_message_at: datetime
+
+
+class ConversationListResponse(BaseModel):
+    conversations: list[ConversationSummaryView]
+    trace_id: str
+
+
 class ConversationResponse(BaseModel):
     conversation_id: UUID
     messages: list[MessageView]

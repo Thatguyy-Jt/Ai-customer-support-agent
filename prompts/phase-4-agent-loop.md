@@ -273,6 +273,8 @@ The evals and the manual test need `ANTHROPIC_API_KEY` in `.env`, which the deve
 
 ## Manual Test Procedure
 
+> Phase 7 removed the `X-Demo-User` header used below. Use the chat page instead; see the README.
+
 Demo users: `amara.cole@example.com` and `daniel.reyes@example.com`. Use Git Bash, from the root.
 
 1. Add `ANTHROPIC_API_KEY` and `DEMO_AUTH_ENABLED=true` to `.env`.

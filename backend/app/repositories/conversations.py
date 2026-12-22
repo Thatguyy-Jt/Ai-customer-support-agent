@@ -20,6 +20,30 @@ async def get_conversation_for_user(
     return conversation
 
 
+async def list_conversations_for_user(
+    session: AsyncSession, user_id: UUID, limit: int
+) -> list[tuple[UUID, str, datetime]]:
+    """Return each conversation's ID, first message, and last activity, newest first."""
+    first_message = (
+        select(Message.content)
+        .where(Message.conversation_id == Conversation.id)
+        .order_by(Message.created_at, Message.id)
+        .limit(1)
+        .correlate(Conversation)
+        .scalar_subquery()
+    )
+    last_message_at = func.max(Message.created_at)
+    rows = await session.execute(
+        select(Conversation.id, first_message, last_message_at)
+        .join(Message, Message.conversation_id == Conversation.id)
+        .where(Conversation.user_id == user_id)
+        .group_by(Conversation.id)
+        .order_by(last_message_at.desc(), Conversation.id)
+        .limit(limit)
+    )
+    return [(row[0], row[1], row[2]) for row in rows]
+
+
 async def list_messages_for_user(
     session: AsyncSession, user_id: UUID, conversation_id: UUID, limit: int | None = None
 ) -> list[Message]:

@@ -4,7 +4,7 @@ A portfolio project: a customer support agent for a fictional online store.
 
 ## Status
 
-Phases 1 to 4 and 6 (foundation, seed data, read-only tools, the agent loop, and the write workflow). Phase 5, policy search by meaning, comes next. The repository currently contains a FastAPI backend with:
+Phases 1 to 4, 6, and 7 (foundation, seed data, read-only tools, the agent loop, the write workflow, and the chat page with sign-in). Phase 5, policy search by meaning, comes next. The repository contains a Next.js chat page and a FastAPI backend with:
 
 - `GET /health/live`: the process is running
 - `GET /health/ready`: the database is reachable
@@ -17,11 +17,14 @@ Phases 1 to 4 and 6 (foundation, seed data, read-only tools, the agent loop, and
 - Return eligibility decided by fixed rules in code, not by the model
 - Return requests and support tickets that the agent can only prepare. A record is created when the customer confirms it with `POST /actions/{id}/confirm`, which does not involve the model.
 - An audit trail of eligibility checks, prepared actions, confirmations, and refusals
-- `POST /chat` and `GET /conversations/{id}`, with saved messages, tool calls, usage, and estimated cost
+- `POST /chat`, `GET /conversations`, and `GET /conversations/{id}`, with saved messages, tool calls, usage, and estimated cost
+- Sign-in with [Clerk](https://clerk.com/). The backend verifies every session token itself and works out the customer from it.
 
-**The agent has not been tested with the real Claude API yet.** Its automated tests use a scripted stand-in for Claude, and the evals in `backend/tests/evals` have not been run.
+The page shows the chat, past conversations, and a card to confirm or cancel what the agent prepared.
 
-A submitted return is only a request that waits for review. There is no way to review, approve, or refund one yet. There is no user interface, and the only sign-in is a password-free header for local demos. The planned scope is in [AGENTS.md](AGENTS.md).
+**The agent has not been tested with the real Claude API yet.** Its automated tests use a scripted stand-in for Claude, and the evals in `backend/tests/evals` have not been run. Sign-in is tested with tokens signed by a test key; it has not been tried with a real Clerk application yet.
+
+A submitted return is only a request that waits for review. There is no way to review, approve, or refund one yet. Policy answers name their source in the text, but the page does not list sources separately yet. The planned scope is in [AGENTS.md](AGENTS.md).
 
 ## Run it
 
@@ -29,38 +32,47 @@ You need Docker with Compose.
 
 1. Copy `.env.example` to `.env`. Replace the password in all three places, using only letters and digits.
 2. Run `docker compose up --build`.
-3. Open <http://localhost:8000/docs>.
+3. Open <http://localhost:8000/docs>. This runs the backend only.
 4. To load the demo data, run `docker compose run --build --rm seed` in another terminal.
 
 Order dates are relative to the day you load the data. Loading it again moves them to the current day, restores the demo rows, and leaves other rows alone. It refuses to run when `APP_ENV` is `production`.
 
 `docker compose down` stops everything and keeps the data.
 
-## Chat with the agent
+## Set up sign-in
 
-Chat calls the Claude API, which costs money, and needs your own API key. Messages and order details are sent to Anthropic, so do not enter real personal information.
+You need a Clerk account, Node.js 24, and [pnpm](https://pnpm.io/) 9.
 
-1. In `.env`, set `ANTHROPIC_API_KEY` and `DEMO_AUTH_ENABLED=true`.
-2. Run `docker compose up --build -d` and load the demo data as above.
-3. Send a message, in Bash:
+1. In the Clerk dashboard, create an application with email sign-in and email codes, and restrict sign-ups.
+2. Create two users: `amara.cole+clerk_test@example.com` and `daniel.reyes+clerk_test@example.com`.
+3. In `.env`, set `CLERK_ISSUER` to the Frontend API URL from the dashboard.
+4. Copy `frontend/.env.example` to `frontend/.env.local` and fill in the two keys.
+5. With the database running and the demo data loaded, link each user to a demo customer. The IDs are in the dashboard. From `backend/`:
 
    ```bash
-   curl -s localhost:8000/chat -H 'Content-Type: application/json' \
-     -H 'X-Demo-User: amara.cole@example.com' \
-     -d '{"message": "Where is my order ORD-2048?"}'
+   uv run python -m scripts.link_user --email amara.cole@example.com --clerk-id user_...
+   uv run python -m scripts.link_user --email daniel.reyes@example.com --clerk-id user_...
    ```
 
-To continue a conversation, add the returned `conversation_id` to the body. The other demo customer is `daniel.reyes@example.com`.
+A signed-in user without a link sees no data. Loading the demo data again keeps the links.
 
-If the agent prepares a return or a ticket, the response has a `pending_action`. Nothing is submitted until you confirm it, within 30 minutes:
+**Use the `+clerk_test` addresses only on your own computer.** They always accept the code `424242`, so anyone who can reach the site could sign in with them.
+
+## Chat
+
+Start one of these:
+
+- **With Claude.** This costs money and needs your own API key. Messages and order details are sent to Anthropic, so do not enter real personal information. Set `ANTHROPIC_API_KEY` in `.env`, then run `docker compose up --build -d`.
+- **With a free test script.** From `backend/`, run `docker compose stop api`, then `uv run python -m scripts.serve_scripted`. It answers a few phrases by keyword, using the real data, rules, and confirmation. Every reply is labelled as a test script. It shows that the page works, not how well the agent does.
+
+Then, from `frontend/`:
 
 ```bash
-curl -s -X POST localhost:8000/actions/ACTION_ID/confirm -H 'X-Demo-User: amara.cole@example.com'
+pnpm install
+pnpm dev
 ```
 
-Use `cancel` in place of `confirm` to drop it. Answering "yes" in the chat does not submit anything.
-
-Demo sign-in lets anyone who can reach the API act as any user. It is off by default, and the app refuses to start with it on when `APP_ENV` is `production`.
+Open <http://localhost:3000>. If the agent prepares a return or a ticket, a card appears. Nothing is submitted until you press Confirm, within 30 minutes. Answering "yes" in the chat does not submit anything.
 
 ## Develop
 
@@ -74,6 +86,15 @@ uv run mypy app scripts
 uv run pytest -m "not integration"   # no database needed
 uv run pytest                        # needs: docker compose up -d db
 uv run pytest tests/evals -m evals   # calls Claude and costs money; also needs the database
+```
+
+From `frontend/`:
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build                           # needs a Clerk publishable key
 ```
 
 To try a tool as a demo user, load the demo data, then run this from `backend/` in Bash:

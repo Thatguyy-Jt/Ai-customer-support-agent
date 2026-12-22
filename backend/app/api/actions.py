@@ -11,7 +11,7 @@ from app.schemas.actions import CancelResponse, ConfirmResponse
 from app.services.actions import ActionNotFoundError, ActionRefusedError, RefusalCode
 
 router = APIRouter(
-    prefix="/actions", tags=["actions"], responses=documented_errors(401, 404, 409, 422, 503)
+    prefix="/actions", tags=["actions"], responses=documented_errors(401, 403, 404, 409, 422, 503)
 )
 
 REFUSALS: dict[RefusalCode, str] = {

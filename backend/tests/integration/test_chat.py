@@ -13,6 +13,7 @@ from app.main import create_app
 from app.providers.claude import ModelUnavailableError
 from scripts.seed import main as seed
 from scripts.seed_data.records import AMARA, DANIEL
+from tests.clerk import clerk_id, make_verifier, signed_in, with_clerk
 from tests.fakes import ScriptedModel, answer, use_tools
 
 pytestmark = pytest.mark.integration
@@ -21,23 +22,23 @@ ORDER = ("get_order_status", {"order_reference": "ORD-2048"})
 
 
 @pytest.fixture(autouse=True)
-def seeded(empty_tables: None) -> None:
+def seeded(empty_tables: None, run_sql: RunSql) -> None:
     assert seed(["--as-of", "2026-06-15"]) == 0
+    for email in (AMARA, DANIEL):
+        run_sql("UPDATE users SET clerk_user_id = $1 WHERE email = $2", clerk_id(email), email)
 
 
 @contextmanager
 def api(model: ScriptedModel | None, **changes: Any) -> Iterator[TestClient]:
     # The developer's own key must never be used here.
-    settings = load_settings().model_copy(
-        update={"demo_auth_enabled": True, "anthropic_api_key": None, **changes}
-    )
-    with TestClient(create_app(settings, model)) as client:
+    settings = with_clerk(load_settings(), anthropic_api_key=None, **changes)
+    with TestClient(create_app(settings, model, make_verifier(settings))) as client:
         yield client
 
 
 def send(client: TestClient, email: str, message: str, conversation: str | None = None) -> Any:
     body = {"message": message, "conversation_id": conversation}
-    return client.post("/chat", json=body, headers={"X-Demo-User": email})
+    return client.post("/chat", json=body, headers=signed_in(email))
 
 
 def test_a_conversation_is_answered_and_saved(
@@ -64,7 +65,7 @@ def test_a_conversation_is_answered_and_saved(
             {"role": "user", "content": "What is in it?"},
         ]
 
-        saved = client.get(f"/conversations/{conversation}", headers={"X-Demo-User": AMARA})
+        saved = client.get(f"/conversations/{conversation}", headers=signed_in(AMARA))
         assert [(m["role"], m["content"]) for m in saved.json()["messages"]] == [
             ("user", "Where is ORD-2048?"),
             ("assistant", "On its way."),
@@ -98,7 +99,7 @@ def test_customers_are_kept_apart(run_sql: RunSql) -> None:
         theirs = send(client, AMARA, "Hi").json()["conversation_id"]
         messages_before = run_sql("SELECT count(*) FROM messages")
         for conversation in (theirs, str(uuid4())):
-            headers = {"X-Demo-User": DANIEL}
+            headers = signed_in(DANIEL)
             read = client.get(f"/conversations/{conversation}", headers=headers)
             write = send(client, DANIEL, "Hi", conversation)
             for response in (read, write):
@@ -155,7 +156,7 @@ def test_invalid_requests_are_rejected() -> None:
     model = ScriptedModel()
     with api(model) as client:
         for body in bodies:
-            response = client.post("/chat", json=body, headers={"X-Demo-User": AMARA})
+            response = client.post("/chat", json=body, headers=signed_in(AMARA))
             assert response.status_code == 422, body
     assert model.requests == []
 
@@ -166,7 +167,8 @@ def test_chat_without_a_key_or_a_known_user(run_sql: RunSql) -> None:
         response = send(client, AMARA, "Hi")
         assert response.status_code == 503
         assert response.json()["error"]["code"] == "unavailable"
-        assert send(client, "nobody@example.com", "Hi").status_code == 401
+        unlinked = send(client, "nobody@example.com", "Hi")
+        assert (unlinked.status_code, unlinked.json()["error"]["code"]) == (403, "not_linked")
     assert run_sql("SELECT count(*) FROM messages") == [(0,)]
 
 
